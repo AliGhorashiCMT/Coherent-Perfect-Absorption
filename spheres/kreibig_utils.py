@@ -1,11 +1,20 @@
-## The function `sphere_polarizability_denom`, defined below, gives the denominator of the multipolar polarizability for a metallic sphere in vacuum (which should go to zero at the multipolar resonance) (see **Equation 9** of the Supplementary Information of the following paper: [A generalized non-local optical response theory for plasmonic nanostructures](https://static-content.springer.com/esm/art%3A10.1038%2Fncomms4809/MediaObjects/41467_2014_BFncomms4809_MOESM289_ESM.pdf)). 
+import scipy as sp
+import numpy as np
+from numpy import sqrt, linspace, zeros, ones, argmin, log, unravel_index
+from numpy.linalg import det, eig
+from utils import e_r_cpa_numerator, e_r_cpa, h_r_cpa, hl2, hl2prime, hl1, hl1prime, hbar, c
+from scipy.special import jv, hankel2, yv, spherical_jn, spherical_yn
+from numpy import sqrt, heaviside, pi, roots
+from scipy.special import hankel1e, hankel2e
+
+# The function `sphere_polarizability_denom`, defined below, gives the denominator of the multipolar polarizability for a metallic sphere in vacuum (which should go to zero at the multipolar resonance) (see **Equation 9** of the Supplementary Information of the following paper: [A generalized non-local optical response theory for plasmonic nanostructures](https://static-content.springer.com/esm/art%3A10.1038%2Fncomms4809/MediaObjects/41467_2014_BFncomms4809_MOESM289_ESM.pdf)). 
 def sphere_polarizability_denom(l, x, omega, gamma=1e-2, v_F=1e-3, dfrac=0.1, epsilon_infinity=1, epsilon_B=1):
     # l is the angular momentum number
     # x = R*omega/c, where R is the radius, c is the speed of light
     # v_F is the Fermi velocity in units of the speed of light 
     # gamma is the bulk scattering rate, given in units of the plasma frequency
-    # omega is the frequency given in units of the plasma frequency
-    # dfrac is the dimensionless constant we previously mentioned
+    # omega is the frequency given in units of the plasma frequency, omega_p
+    # dfrac is the dimensionless constant such that the diffusion constant D is given by D = dfrac*v_F^2/omega_p
     # epsilon_infinity is the polarization from bound electrons/phonons
     # epsilon_B is the permittivity of the environment
     epsilon = epsilon_infinity - 1/(omega**2+1j*omega*gamma) # Drude dielectric funtion 
@@ -23,7 +32,7 @@ def sphere_polarizability_denom(l, x, omega, gamma=1e-2, v_F=1e-3, dfrac=0.1, ep
     # The expression for delta could be numerically unstable in some regions...I have not had issues with this so far though...
     return l*epsilon + (l+1)*(1+delta)*epsilon_B
 
-# We now implement the same function as the above but in terms of the explicit boundary conditions (purely as a sanity check): 
+# We now implement the same function as `sphere_polarizability_denom` but in terms of the explicit boundary conditions (purely as a sanity check): 
 def sphere_polarizability_denom_mat(l, x, omega, gamma=1e-2, v_F=1e-3, dfrac=0.1, epsilon_infinity=1, epsilon_B=1):
     epsilon = epsilon_infinity - 1/(omega**2+1j*omega*gamma) # Drude dielectric funtion 
                                               # (corresponding to the permittivity of the sphere 
@@ -38,15 +47,15 @@ def sphere_polarizability_denom_mat(l, x, omega, gamma=1e-2, v_F=1e-3, dfrac=0.1
     z = x * knl # longitudinal mode's normalized wavenumber
 
     row_1 = [-1, 1, -1/(epsilon_infinity*z**2)] 
-    # Continuity of the potential
+    # Continuity of the potential at the boundary of the sphere
     row_2 = [epsilon_B*(l+1), epsilon_infinity*l, -spherical_jn(l, z, derivative=True)/(z*spherical_jn(l, z))]
-    # Continuity of the normal component of the displacement field (only the part not associated with free charges)
+    # Continuity of the normal component of the displacement field (only the part not associated with free charges) at the boundary of the sphere
     row_3 = [0, l, (spherical_jn(l, z, derivative=True)/(z*spherical_jn(l, z)))/(epsilon-epsilon_infinity)]
     # Hard wall boundary condition 
     mat = np.array([row_1, row_2, row_3], dtype=complex)
     return det(mat)
 
-# Vectorize the same function as above
+# Vectorize the function `sphere_polarizability_denom_mat`, defined above
 sphere_polarizability_denom_mat_array = np.vectorize(sphere_polarizability_denom_mat, otypes=[complex])
 
 def void_polarizability_denom(l, x, omega, gamma=1e-2, v_F=1e-3, dfrac=0.1, epsilon_infinity=1, epsilon_B=1):
